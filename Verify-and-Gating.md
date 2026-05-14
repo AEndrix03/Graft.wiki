@@ -1,4 +1,4 @@
-# Verify & Gating
+
 
   This is the heart of `graft query`. The gate decides whether the top-1 candidate is **STRONG enough to reuse**, **WEAK (banner)**, or a **MISS** that requires fallback / new work.
 
