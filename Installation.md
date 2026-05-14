@@ -1,4 +1,4 @@
-# Installation
+
 
   graft runs on Linux x86_64, macOS (Intel + Apple Silicon), and Windows (native via MSYS2 or via WSL2).
 
