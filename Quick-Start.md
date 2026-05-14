@@ -1,6 +1,4 @@
-  # Quick Start
 
-  This page takes you from zero to a verified hit in ~5 minutes.
 
   ## 1. Install
 
