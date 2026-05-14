@@ -1,4 +1,4 @@
-# REST API
+
 
   Disabled by default. Enable with `http.enabled: true` in `config.yaml`. Bound to `127.0.0.1:9977` unless `http.allow_remote: true` (and either `auth_token` set or `tls_terminated_externally: true`).
 
