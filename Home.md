@@ -1,4 +1,3 @@
-# graft — Persistent graph memory for AI agents and microservices
 
   **graft** is a single-binary semantic cache that survives across sessions. Agents save what they learn; queries return verified hits in milliseconds; misses degrade to graph exploration. No SaaS, no API
   keys, one SQLite file.
