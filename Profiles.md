@@ -1,4 +1,3 @@
-# Profiles
 
   A profile is an isolated graph: its own SQLite file, its own daemon socket, its own model copy. Use profiles to keep work, personal, and project-specific memory separate.
 
