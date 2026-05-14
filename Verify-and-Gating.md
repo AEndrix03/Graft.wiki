@@ -42,7 +42,7 @@
   verification:
     cross_encoder_enabled: true
     cross_encoder_model_path: ~/.graft/profiles/default/models/bge-reranker-v2-m3.gguf
-
+```
   The cross-encoder is shipped and working as of this release. Earlier README versions called it a stub — that's no longer accurate.
 
   NLI on top of CE
