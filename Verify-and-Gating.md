@@ -60,7 +60,7 @@
   Tuning the gate
 
   Start permissive, tighten as you accumulate STRONG hits you reject manually.
-
+```yml
   ┌─────────────────────────────────────────┬────────────────────────────────────────┐
   │                 Symptom                 │              Knob to try               │
   ├─────────────────────────────────────────┼────────────────────────────────────────┤
@@ -74,7 +74,7 @@
   ├─────────────────────────────────────────┼────────────────────────────────────────┤
   │ QA-style misses entailment              │ enable NLI on top                      │
   └─────────────────────────────────────────┴────────────────────────────────────────┘
-
+```
   Score percentiles
 
   graft stats reports the empirical cosine distribution for query_top1 and insert_topk. Use those percentiles to set thresholds:
