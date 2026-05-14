@@ -1,8 +1,9 @@
 <sub>
-  <strong>graft</strong> · open memory for AI agents — built so any human or model can install it in one command, run it on a single machine, and integrate it through whatever surface fits (CLI, REST, MCP,
-  hooks). No SaaS. No API key. One binary. 
+  <strong>graft</strong> · open memory for AI agents 
+<br> 
+Install it in one command, and integrate it through whatever surface fits (CLI, REST, MCP,hooks). No SaaS. No API key. One binary. 
 
-<br><br>
+***
 
   <a href="Quick-Start">Get started</a> ·
   <a href="Installation">Install</a> ·
