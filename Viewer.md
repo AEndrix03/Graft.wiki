@@ -1,6 +1,9 @@
-# Viewer
 
   A 3D browser-based view of the graph. Vue 3 + Vite + three.js + CodeMirror 6.
+
+<img width="500" height="350" alt="image" src="https://github.com/user-attachments/assets/eddc50c4-e086-4ee6-81b4-c1f38abfc03d" />
+<img width="600" height="350" alt="image" src="https://github.com/user-attachments/assets/7c3f6d4c-1930-46ff-8269-dd7746ff21ce" />
+
 
   ## Launch
 
