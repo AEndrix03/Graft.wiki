@@ -1,4 +1,3 @@
-# Operations
 
   All operations are dispatched through `mg_dispatch()` from a MessagePack frame. There are **11** core ops. Each has identical signature:
 
