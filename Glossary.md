@@ -1,4 +1,3 @@
-# Glossary
 
   **ACTIVE / STALE / SUPERSEDED** — `nodes.state` values. ACTIVE is returned by retrieval; STALE is kept for history (manually marked); SUPERSEDED was atomically replaced by a newer node.
 
