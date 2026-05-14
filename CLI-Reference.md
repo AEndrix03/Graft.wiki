@@ -1,4 +1,4 @@
-# CLI Reference
+
 
   All commands accept `-h` / `--help` for full flag list. Source: `src/cli/main.c`.
 
