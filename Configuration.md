@@ -1,4 +1,4 @@
-# Configuration
+
 
   graft reads YAML at startup. By default `./config.example.yaml`, but the daemon accepts `--config <path>`. The recommended location after install is `~/.graft/config.yaml`.
 
