@@ -1,4 +1,4 @@
-# Storage Model
+
 
   graft stores everything in **one SQLite file per profile**: `~/.graft/profiles/<name>/graft.db`. WAL mode. Optionally encrypted with SQLCipher (set `GRAFT_DB_KEY`).
 
