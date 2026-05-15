@@ -1,84 +1,81 @@
+This is the heart of `graft query`. The gate decides whether the top-1 candidate is **STRONG enough to reuse**, **WEAK (banner)**, or a **MISS** that requires fallback / new work.
 
+## The three signals
 
-  This is the heart of `graft query`. The gate decides whether the top-1 candidate is **STRONG enough to reuse**, **WEAK (banner)**, or a **MISS** that requires fallback / new work.
+1. **Cosine** — dot product of L2-normalized BGE-M3 embeddings. Range `[-1, 1]`, in practice `[0, 1]`.
+2. **Lexical Jaccard** — character-trigram set similarity between query text and candidate title. Cheap, catches paraphrase failures of cosine.
+3. **Cross-encoder** *(optional)* — BGE-reranker-v2-m3 on (query, title+body) pair. Range `[0, 1]`.
+4. **NLI** *(optional)* — same CE model, entailment-flavored prompt: "Does X entail Y?". Range `[0, 1]`.
 
-  ## The three signals
+## Two gating modes
 
-  1. **Cosine** — dot product of L2-normalized BGE-M3 embeddings. Range `[-1, 1]`, in practice `[0, 1]`.
-  2. **Lexical Jaccard** — character-trigram set similarity between query text and candidate title. Cheap, catches paraphrase failures of cosine.
-  3. **Cross-encoder** *(optional)* — BGE-reranker-v2-m3 on (query, title+body) pair. Range `[0, 1]`.
-  4. **NLI** *(optional)* — same CE model, entailment-flavored prompt: "Does X entail Y?". Range `[0, 1]`.
+### Two-path (default)
 
-  ## Two gating modes
+A candidate enters STRONG via **either** path:
 
-  ### Two-path (default)
+- **Lex path**: `lex >= 0.15` AND `cosine >= lex_strong_min_vec` (default `0.7`).
+- **Sem path**: `lex >= 0.05` AND `cosine >= sem_strong_min_vec` (default `0.75`) AND `cosine − lex >= sem_strong_lex_margin` (default `0.015`).
 
-  A candidate enters STRONG via **either** path:
+If neither path qualifies for STRONG but `cosine >= weak_hit_min_vec` (default `0.85`): **WEAK**.
 
-  - **Lex path**: `lex >= 0.15` AND `cosine >= lex_strong_min_vec` (default `0.7`).
-  - **Sem path**: `lex >= 0.05` AND `cosine >= sem_strong_min_vec` (default `0.75`) AND `cosine − lex >= sem_strong_lex_margin` (default `0.015`).
+Else: **MISS**.
 
-  If neither path qualifies for STRONG but `cosine >= weak_hit_min_vec` (default `0.85`): **WEAK**.
+### Fused gate (opt-in)
 
-  Else: **MISS**.
+Set `verification.use_fused_gate: true`. Score is computed as a weighted sum (`rerank.w_*` are reused).
 
-  ### Fused gate (opt-in)
+- `score >= strong_min_fused` (default `0.70`): **STRONG**.
+- `score >= weak_min_fused` (default `0.50`): **WEAK**.
+- Else: **MISS**.
 
-  Set `verification.use_fused_gate: true`. Score is computed as a weighted sum (`rerank.w_*` are reused).
+## When to enable the cross-encoder
 
-  - `score >= strong_min_fused` (default `0.70`): **STRONG**.
-  - `score >= weak_min_fused` (default `0.50`): **WEAK**.
-  - Else: **MISS**.
+- Your corpus has many lexically similar titles with subtly different meanings (legal text, configuration knobs, fine-grained API docs).
+- You see WEAK hits that "look right" but are off-topic on closer reading.
+- You can spare 50–200 ms per query.
 
-  ## When to enable the cross-encoder
+Enable:
 
-  - Your corpus has many lexically similar titles with subtly different meanings (legal text, configuration knobs, fine-grained API docs).
-  - You see WEAK hits that "look right" but are off-topic on closer reading.
-  - You can spare 50–200 ms per query.
-
-  Enable:
-
-  ```yaml
-  verification:
-    cross_encoder_enabled: true
-    cross_encoder_model_path: ~/.graft/profiles/default/models/bge-reranker-v2-m3.gguf
+```yaml
+verification:
+  cross_encoder_enabled: true
+  cross_encoder_model_path: ~/.graft/profiles/default/models/bge-reranker-v2-m3.gguf
 ```
-  The cross-encoder is shipped and working as of this release. Earlier README versions called it a stub — that's no longer accurate.
 
-  NLI on top of CE
+The cross-encoder is shipped and working as of this release. Earlier README versions called it a stub — that's no longer accurate.
 
-  Adds an entailment-flavored second pass. Useful for QA-style queries ("does X entail Y?").
+## NLI on top of CE
 
-  verification:
-    cross_encoder_enabled: true
-    nli_enabled: true
-    nli_prompt_template: |
-      Question: {query}
-      Answer:   {document}
-      Does the answer above directly answer the question?
+Adds an entailment-flavored second pass. Useful for QA-style queries ("does X entail Y?").
 
-  Tuning the gate
-
-  Start permissive, tighten as you accumulate STRONG hits you reject manually.
-```yml
-  ┌─────────────────────────────────────────┬────────────────────────────────────────┐
-  │                 Symptom                 │              Knob to try               │
-  ├─────────────────────────────────────────┼────────────────────────────────────────┤
-  │ Too many false STRONGs (wrong topic)    │ raise sem_strong_min_vec (0.75 → 0.80) │
-  ├─────────────────────────────────────────┼────────────────────────────────────────┤
-  │ Too many MISSes on real topical matches │ lower lex_strong_min_vec (0.7 → 0.6)   │
-  ├─────────────────────────────────────────┼────────────────────────────────────────┤
-  │ WEAK is too noisy                       │ raise weak_hit_min_vec (0.85 → 0.90)   │
-  ├─────────────────────────────────────────┼────────────────────────────────────────┤
-  │ Paraphrase matches missed               │ enable cross-encoder                   │
-  ├─────────────────────────────────────────┼────────────────────────────────────────┤
-  │ QA-style misses entailment              │ enable NLI on top                      │
-  └─────────────────────────────────────────┴────────────────────────────────────────┘
+```yaml
+verification:
+  cross_encoder_enabled: true
+  nli_enabled: true
+  nli_prompt_template: |
+    Question: {query}
+    Answer:   {document}
+    Does the answer above directly answer the question?
 ```
-  Score percentiles
 
-  graft stats reports the empirical cosine distribution for query_top1 and insert_topk. Use those percentiles to set thresholds:
+## Tuning the gate
 
-  query_top1:  p50=0.71  p75=0.82  p90=0.88  p95=0.91  p99=0.94
+Start permissive, tighten as you accumulate STRONG hits you reject manually.
 
-  Reading: at this corpus' scale, sem_strong_min_vec=0.82 would auto-STRONG the top 25% of queries.
+| Symptom | Knob to try |
+|---------|-------------|
+| Too many false STRONGs (wrong topic) | raise `sem_strong_min_vec` (0.75 → 0.80) |
+| Too many MISSes on real topical matches | lower `lex_strong_min_vec` (0.7 → 0.6) |
+| WEAK is too noisy | raise `weak_hit_min_vec` (0.85 → 0.90) |
+| Paraphrase matches missed | enable cross-encoder |
+| QA-style misses entailment | enable NLI on top |
+
+## Score percentiles
+
+`graft stats` reports the empirical cosine distribution for `query_top1` and `insert_topk`. Use those percentiles to set thresholds:
+
+```
+query_top1:  p50=0.71  p75=0.82  p90=0.88  p95=0.91  p99=0.94
+```
+
+Reading: at this corpus' scale, `sem_strong_min_vec=0.82` would auto-STRONG the top 25% of queries.

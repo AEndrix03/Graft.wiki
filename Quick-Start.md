@@ -1,81 +1,96 @@
+## 1. Install
 
+Pick one. Full options in [Installation](Installation).
 
-  ## 1. Install
+```sh
+# macOS / Linux (Homebrew)
+brew tap AEndrix03/graft https://github.com/AEndrix03/Graft.git
+brew install --HEAD graft
 
-  Pick one. Full options in [Installation](Installation).
+# Windows (Scoop)
+scoop bucket add graft https://github.com/AEndrix03/Graft
+scoop install graft
 
-  ```sh
-  # macOS / Linux (Homebrew)
-  brew tap AEndrix03/graft https://github.com/AEndrix03/Graft.git
-  brew install --HEAD graft
+# Anywhere (from source)
+git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
+cd Graft && bash scripts/install.sh    # POSIX
+                                       # or: pwsh scripts/install.ps1 on Windows
+```
 
-  # Windows (Scoop)
-  scoop bucket add graft https://github.com/AEndrix03/Graft
-  scoop install graft
+The first invocation auto-downloads the BGE-M3 model (~670 MB) to your profile dir. Subsequent runs use the cached copy.
 
-  # Anywhere (from source)
-  git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
-  cd Graft && bash scripts/install.sh    # POSIX
-                                         # or: pwsh scripts/install.ps1 on Windows
+## 2. First insert
 
-  The first invocation auto-downloads the BGE-M3 model (~670 MB) to your profile dir. Subsequent runs use the cached copy.
+```sh
+graft insert \
+  --title "TLS 1.3 0-RTT must not carry idempotent-unsafe POSTs" \
+  --body  "0-RTT is replayable. Restrict it to GETs or idempotent paths." \
+  --keywords tls,security,http
+```
 
-  2. First insert
+You get back something like:
 
-  graft insert \
-    --title "TLS 1.3 0-RTT must not carry idempotent-unsafe POSTs" \
-    --body  "0-RTT is replayable. Restrict it to GETs or idempotent paths." \
-    --keywords tls,security,http
+```json
+{
+  "ok": true,
+  "id_hex": "0192f3e2a4b76e8a9c5d4e3a2b1c9f00",
+  "duplicate": false,
+  "keyword_edges": 3,
+  "semantic_edges": 5
+}
+```
 
-  You get back something like:
+Three KEYWORD edges (to nodes that share `tls`, `security`, `http`) and five SEMANTIC edges (to nodes whose body cosines are above the configured floor).
 
-  {
-    "ok": true,
+## 3. Hit the cache
+
+```sh
+graft query "is 0-RTT replay safe for POST?"
+```
+
+```json
+{
+  "level": "STRONG",
+  "node": {
     "id_hex": "0192f3e2a4b76e8a9c5d4e3a2b1c9f00",
-    "duplicate": false,
-    "keyword_edges": 3,
-    "semantic_edges": 5
+    "title": "TLS 1.3 0-RTT must not carry idempotent-unsafe POSTs",
+    "body":  "0-RTT is replayable. Restrict it to GETs or idempotent paths.",
+    "cosine":  0.913,
+    "lex_jaccard": 0.62,
+    "ce_score": 0.78
   }
+}
+```
 
-  Three KEYWORD edges (to nodes that share tls, security, http) and five SEMANTIC edges (to nodes whose body cosines above the configured floor).
+`STRONG` means the gate (cosine + lexical + optional cross-encoder) passed — reuse the body directly, no LLM call needed. Details in [Verify & Gating](Verify-and-Gating).
 
-  3. Hit the cache
+## 4. Miss → fallback
 
-  graft query "is 0-RTT replay safe for POST?"
+```sh
+graft query "how do I quantize GGUF models on Apple Silicon?"
+```
 
-  {
-    "level": "STRONG",
-    "node": {
-      "id_hex": "0192f3e2a4b76e8a9c5d4e3a2b1c9f00",
-      "title": "TLS 1.3 0-RTT must not carry idempotent-unsafe POSTs",
-      "body":  "0-RTT is replayable. Restrict it to GETs or idempotent paths.",
-      "cosine":  0.913,
-      "lex_jaccard": 0.62,
-      "ce_score": 0.78
-    }
-  }
+```json
+{ "level": "MISS", "fallback": [ /* top-5 closest, unverified */ ] }
+```
 
-  STRONG means the gate (cosine + lexical + optional cross-encoder) passed — reuse the body directly, no LLM call needed. Details in Verify & Gating (Verify-and-Gating).
+A MISS ships the top-5 closest unverified neighbors as candidates. The agent decides whether to re-prompt the LLM or to widen the search:
 
-  4. Miss → fallback
+```sh
+graft retrieve "quantize GGUF Apple Silicon" --top-k 25
+graft explore  "quantize GGUF Apple Silicon" --depth 3 --beam 4
+```
 
-  graft query "how do I quantize GGUF models on Apple Silicon?"
+## 5. See the graph
 
-  { "level": "MISS", "fallback": [ /* top-5 closest, unverified */ ] }
+```sh
+graft view    # builds the SPA on first run, opens browser at 127.0.0.1:9977
+```
 
-  A MISS ships the top-5 closest unverified neighbors as candidates. The agent decides whether to re-prompt the LLM or to widen the search:
+3D layout, click a node to focus, search modes for match/retrieve/explore. See [Viewer](Viewer).
 
-  graft retrieve "quantize GGUF Apple Silicon" --top-k 25
-  graft explore  "quantize GGUF Apple Silicon" --depth 3 --beam 4
+## What's next
 
-  5. See the graph
-
-  graft view    # builds the SPA on first run, opens browser at 127.0.0.1:9977
-
-  3D layout, click a node to focus, search modes for match/retrieve/explore. See Viewer.
-
-  What's next
-
-  - Hook graft into your agent: Integrations.
-  - Tune the gate: Verify & Gating (Verify-and-Gating).
-  - Share a graph across machines: Profiles.
+- Hook graft into your agent: [Integrations](Integrations).
+- Tune the gate: [Verify & Gating](Verify-and-Gating).
+- Share a graph across machines: [Profiles](Profiles).

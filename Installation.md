@@ -1,89 +1,105 @@
+graft runs on Linux x86_64, macOS (Intel + Apple Silicon), and Windows (native via MSYS2 or via WSL2).
 
+## Homebrew (macOS, Linux)
 
-  graft runs on Linux x86_64, macOS (Intel + Apple Silicon), and Windows (native via MSYS2 or via WSL2).
+The tap lives in this repo. There is no tagged stable release yet, so install with `--HEAD`:
 
-  ## Homebrew (macOS, Linux)
+```sh
+brew tap AEndrix03/graft https://github.com/AEndrix03/Graft.git
+brew install --HEAD graft
+graft stats
+```
 
-  The tap lives in this repo. There is no tagged stable release yet, so install with `--HEAD`:
+To pull a newer master commit after install:
 
-  ```sh
-  brew tap AEndrix03/graft https://github.com/AEndrix03/Graft.git
-  brew install --HEAD graft
-  graft stats
+```sh
+brew upgrade --fetch-HEAD graft
+```
 
-  To pull a newer master commit after install:
+On macOS the formula currently builds from source (no bottle attached to pre-release tags). The build takes ~15–25 min on Apple Silicon (llama.cpp dominates) and ~10 min on Intel.
 
-  brew upgrade --fetch-HEAD graft
+For stable releases (when v0.1.0 is tagged), bottles will be attached on Linux x86_64; macOS still source-builds for now.
 
-  On macOS the formula currently builds from source (no bottle attached to pre-release tags). The build takes ~15–25 min on Apple Silicon (llama.cpp dominates) and ~10 min on Intel.
+Details: see [docs/Homebrew.md](https://github.com/AEndrix03/Graft/blob/master/docs/Homebrew.md).
 
-  For stable releases (when v0.1.0 is tagged), bottles will be attached on Linux x86_64; macOS still source-builds for now.
+## Scoop (Windows)
 
-  Details: see docs/Homebrew.md (https://github.com/AEndrix03/Graft/blob/master/docs/Homebrew.md).
+```sh
+scoop bucket add graft https://github.com/AEndrix03/Graft
+scoop install graft
+```
 
-  Scoop (Windows)
+The first install also downloads the BGE-M3 model (~671 MB) into `$(scoop prefix graft)\share\graft\models\bge-m3.gguf` via the manifest's `post_install`.
 
-  scoop bucket add graft https://github.com/AEndrix03/Graft
-  scoop install graft
+Details: see [docs/Scoop.md](https://github.com/AEndrix03/Graft/blob/master/docs/Scoop.md).
 
-  The first install also downloads the BGE-M3 model (~671 MB) into $(scoop prefix graft)\share\graft\models\bge-m3.gguf via the manifest's post_install.
+## WSL2 (Windows, alternative)
 
-  Details: see docs/Scoop.md (https://github.com/AEndrix03/Graft/blob/master/docs/Scoop.md).
+```sh
+# inside WSL Ubuntu
+git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
+cd Graft && bash scripts/install.sh
+```
 
-  WSL2 (Windows, alternative)
+Or use Linuxbrew inside WSL: identical to the macOS path.
 
-  # inside WSL Ubuntu
-  git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
-  cd Graft && bash scripts/install.sh
+## From source (any platform)
 
-  Or use Linuxbrew inside WSL: identical to the macOS path.
+POSIX:
 
-  From source (any platform)
+```sh
+git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
+cd Graft
+bash scripts/install.sh
+```
 
-  POSIX:
+Windows native (PowerShell + MSYS2):
 
-  git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
-  cd Graft
-  bash scripts/install.sh
+```sh
+git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
+cd Graft
+pwsh scripts/install.ps1
+```
 
-  Windows native (PowerShell + MSYS2):
+The installer:
 
-  git clone --recurse-submodules https://github.com/AEndrix03/Graft.git
-  cd Graft
-  pwsh scripts/install.ps1
+1. Detects MSYS2 (offers `winget install MSYS2.MSYS2` if absent).
+2. Inside MinGW64 shell, runs the POSIX `install.sh`.
+3. Installs deps (cmake, sqlite3, libyaml), builds llama.cpp (shared libs), builds graft, runs a smoke test, drops binaries in `~/.graft/bin/`.
 
-  The installer:
-  1. Detects MSYS2 (offers winget install MSYS2.MSYS2 if absent).
-  2. Inside MinGW64 shell, runs the POSIX install.sh.
-  3. Installs deps (cmake, sqlite3, libyaml), builds llama.cpp (shared libs), builds graft, runs a smoke test, drops binaries in ~/.graft/bin/.
+## GPU support (optional)
 
-  GPU support (optional)
+```sh
+# CUDA (Linux + NVIDIA)
+GRAFT_GPU=cuda bash scripts/install.sh
+# ROCm (Linux + AMD)
+GRAFT_GPU=hip  bash scripts/install.sh
+```
 
-  # CUDA (Linux + NVIDIA)
-  GRAFT_GPU=cuda bash scripts/install.sh
-  # ROCm (Linux + AMD)
-  GRAFT_GPU=hip  bash scripts/install.sh
+On Windows: `pwsh scripts/install.ps1 -Gpu cuda` or `-Gpu hip`.
 
-  On Windows: pwsh scripts/install.ps1 -Gpu cuda or -Gpu hip.
+Enable in `config.yaml` after install:
 
-  Enable in config.yaml after install:
+```yaml
+embedding:
+  hardware_accel: true
+```
 
-  embedding:
-    hardware_accel: true
+CPU is the default and works fine; GPU is a 2–5× speedup on first inserts.
 
-  CPU is the default and works fine; GPU is a 2–5× speedup on first inserts.
+## What the installer leaves on disk
 
-  What the installer leaves on disk
+- `~/.graft/bin/graft`, `~/.graft/bin/graftd` (CLI + daemon).
+- `~/.graft/config.yaml` — copy of the default, edit as needed.
+- `~/.graft/profiles/default/graft.db` — the SQLite database (per profile).
+- `~/.graft/profiles/default/models/bge-m3.gguf` — the embedding model.
 
-  - ~/.graft/bin/graft, ~/.graft/bin/graftd (CLI + daemon).
-  - ~/.graft/config.yaml — copy of the default, edit as needed.
-  - ~/.graft/profiles/default/graft.db — the SQLite database (per profile).
-  - ~/.graft/profiles/default/models/bge-m3.gguf — the embedding model.
+These survive a `graft upgrade` and a `brew upgrade`; Homebrew and Scoop both place their own copies in their respective prefixes but read user data from `~/.graft/`.
 
-  These survive a graft upgrade and a brew upgrade; Homebrew and Scoop both place their own copies in their respective prefixes but read user data from ~/.graft/.
+## Verifying the install
 
-  Verifying the install
+```sh
+graft stats
+```
 
-  graft stats
-
-  A fresh install reports zero nodes/edges/keywords. Anything else means the install pointed at an existing database.
+A fresh install reports zero nodes/edges/keywords. Anything else means the install pointed at an existing database.

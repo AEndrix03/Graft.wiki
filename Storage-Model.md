@@ -1,133 +1,110 @@
+graft stores everything in **one SQLite file per profile**: `~/.graft/profiles/<name>/graft.db`. WAL mode. Optionally encrypted with SQLCipher (set `GRAFT_DB_KEY`).
 
+## Pragmas
 
-  graft stores everything in **one SQLite file per profile**: `~/.graft/profiles/<name>/graft.db`. WAL mode. Optionally encrypted with SQLCipher (set `GRAFT_DB_KEY`).
+```sql
+PRAGMA journal_mode  = WAL;       -- readers don't block writers
+PRAGMA synchronous   = NORMAL;    -- safe + fast on WAL
+PRAGMA foreign_keys  = ON;        -- cascades from node deletes
+PRAGMA mmap_size     = 268435456; -- 256 MiB mmap window
+```
 
-  ## Pragmas
+## Tables
 
-  ```sql
-  PRAGMA journal_mode  = WAL;       -- readers don't block writers
-  PRAGMA synchronous   = NORMAL;    -- safe + fast on WAL
-  PRAGMA foreign_keys  = ON;        -- cascades from node deletes
-  PRAGMA mmap_size     = 268435456; -- 256 MiB mmap window
+### `nodes`
 
-  Tables
+| Column | Type | Notes |
+|--------|------|-------|
+| `id` | `BLOB(16) PK` | UUIDv7 — sortable by time, dense. |
+| `content_hash` | `BLOB(32) UNIQUE` | BLAKE3(title \|\| body \|\| sorted keywords). |
+| `title` | `TEXT NOT NULL` | Short headline. |
+| `body` | `TEXT NOT NULL` | Full content. |
+| `author` | `TEXT NULL` | Provenance. |
+| `created_at` | `INT64` | Unix epoch seconds. |
+| `expires_at` | `INT64` | 0 = never. |
+| `last_access` | `INT64` | Updated on STRONG hit. |
+| `access_count` | `INT64` | Bumped on STRONG hit. |
+| `state` | `INT` | 0=ACTIVE, 1=STALE, 2=SUPERSEDED. |
+| `origin` | `INT` | 0=LOCAL, 1=REMOTE, 2=PUSHED (profile sync). |
 
-  nodes
+Indexes: `idx_nodes_hash` (content dedup), `idx_nodes_state` (filter SUPERSEDED out of retrieval), `idx_nodes_expires_at` (consolidate), `idx_nodes_origin` (sync).
 
-  ┌──────────────┬─────────────────┬─────────────────────────────────────────────┐
-  │    Column    │      Type       │                    Notes                    │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ id           │ BLOB(16) PK     │ UUIDv7 — sortable by time, dense.           │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ content_hash │ BLOB(32) UNIQUE │ BLAKE3(title || body || sorted keywords).   │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ title        │ TEXT NOT NULL   │ Short headline.                             │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ body         │ TEXT NOT NULL   │ Full content.                               │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ author       │ TEXT NULL       │ Provenance.                                 │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ created_at   │ INT64           │ Unix epoch seconds.                         │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ expires_at   │ INT64           │ 0 = never.                                  │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ last_access  │ INT64           │ Updated on STRONG hit.                      │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ access_count │ INT64           │ Bumped on STRONG hit.                       │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ state        │ INT             │ 0=ACTIVE, 1=STALE, 2=SUPERSEDED.            │
-  ├──────────────┼─────────────────┼─────────────────────────────────────────────┤
-  │ origin       │ INT             │ 0=LOCAL, 1=REMOTE, 2=PUSHED (profile sync). │
-  └──────────────┴─────────────────┴─────────────────────────────────────────────┘
+### `node_fts` (VIRTUAL, FTS5)
 
-  Indexes: idx_nodes_hash (content dedup), idx_nodes_state (filter SUPERSEDED out of retrieval), idx_nodes_expires_at (consolidate), idx_nodes_origin (sync).
+Mirror of `(title, body)`. Triggers on `nodes` keep it in sync. Tokenizer: `unicode61 remove_diacritics 2`. Used for BM25 ranking.
 
-  node_fts (VIRTUAL, FTS5)
+### `keywords`
 
-  Mirror of (title, body). Triggers on nodes keep it in sync. Tokenizer: unicode61 remove_diacritics 2. Used for BM25 ranking.
+| Column | Type |
+|--------|------|
+| `id` | `INT PK` |
+| `text` | `TEXT UNIQUE COLLATE NOCASE` |
+| `canonical_id` | `INT NULL FK (keywords.id)` |
+| `embedding` | `BLOB NULL` |
 
-  keywords
+`canonical_id` and `embedding` are reserved for future dedup / synonym work. Unused today.
 
-  ┌──────────────┬────────────────────────────┐
-  │    Column    │            Type            │
-  ├──────────────┼────────────────────────────┤
-  │ id           │ INT PK                     │
-  ├──────────────┼────────────────────────────┤
-  │ text         │ TEXT UNIQUE COLLATE NOCASE │
-  ├──────────────┼────────────────────────────┤
-  │ canonical_id │ INT NULL FK (keywords.id)  │
-  ├──────────────┼────────────────────────────┤
-  │ embedding    │ BLOB NULL                  │
-  └──────────────┴────────────────────────────┘
+### `node_keywords`
 
-  canonical_id and embedding are reserved for future dedup / synonym work. Unused today.
+Linking table. PK `(node_id, keyword_id)`. Cascades on node delete.
 
-  node_keywords
+### `edges`
 
-  Linking table. PK (node_id, keyword_id). Cascades on node delete.
+| Column | Type | Notes |
+|--------|------|-------|
+| `src` | `BLOB(16) FK` | Source node. |
+| `dst` | `BLOB(16) FK` | Destination node. |
+| `kind` | `INT` | 0=KEYWORD, 1=SEMANTIC, 2=CONTRADICTS, 3=SUPERSEDES. |
+| `keyword_id` | `INT NULL FK` | Set only for KEYWORD kind. |
+| `weight` | `REAL` | Typically [0, 1], normalized. |
 
-  edges
+Unique: `(src, dst, kind, COALESCE(keyword_id, -1))`. Indexes on `src` and `dst`.
 
-  ┌────────────┬─────────────┬─────────────────────────────────────────────────────┐
-  │   Column   │    Type     │                        Notes                        │
-  ├────────────┼─────────────┼─────────────────────────────────────────────────────┤
-  │ src        │ BLOB(16) FK │ Source node.                                        │
-  ├────────────┼─────────────┼─────────────────────────────────────────────────────┤
-  │ dst        │ BLOB(16) FK │ Destination node.                                   │
-  ├────────────┼─────────────┼─────────────────────────────────────────────────────┤
-  │ kind       │ INT         │ 0=KEYWORD, 1=SEMANTIC, 2=CONTRADICTS, 3=SUPERSEDES. │
-  ├────────────┼─────────────┼─────────────────────────────────────────────────────┤
-  │ keyword_id │ INT NULL FK │ Set only for KEYWORD kind.                          │
-  ├────────────┼─────────────┼─────────────────────────────────────────────────────┤
-  │ weight     │ REAL        │ Typically [0, 1], normalized.                       │
-  └────────────┴─────────────┴─────────────────────────────────────────────────────┘
+### `similarity_samples`
 
-  Unique: (src, dst, kind, COALESCE(keyword_id, -1)). Indexes on src and dst.
+`(ts INT64, kind INT, cosine REAL)`. Kind 0 = `insert_topk`, kind 1 = `query_top1`. Powers `graft stats` percentile output.
 
-  similarity_samples
+### `node_vec` (sqlite-vec VIRTUAL TABLE)
 
-  (ts INT64, kind INT, cosine REAL). Kind 0 = insert_topk, kind 1 = query_top1. Powers graft stats percentile output.
+```sql
+CREATE VIRTUAL TABLE node_vec USING vec0(
+  id BLOB PRIMARY KEY,
+  embedding FLOAT[1024]
+);
+```
 
-  node_vec (sqlite-vec VIRTUAL TABLE)
+Cosine top-k via `vec_distance_cosine()`. Falls back to a regular `(id BLOB, embedding BLOB)` table if sqlite-vec isn't loaded — same correctness, just slower top-k.
 
-  CREATE VIRTUAL TABLE node_vec USING vec0(
-    id BLOB PRIMARY KEY,
-    embedding FLOAT[1024]
-  );
+## Migrations
 
-  Cosine top-k via vec_distance_cosine(). Falls back to a regular (id BLOB, embedding BLOB) table if sqlite-vec isn't loaded — same correctness, just slower top-k.
+Tracked via `PRAGMA user_version`. Each migration is idempotent.
 
-  Migrations
+- **v2**: `summary→title`, `detail→body`; added `author`, `expires_at`; rebuilt FTS5 + triggers.
+- **v3**: added `origin` column to `nodes` + index. Pure `ALTER TABLE ADD COLUMN` — online, no table rebuild.
 
-  Tracked via PRAGMA user_version. Each migration is idempotent.
+A newer daemon upgrading an older DB applies migrations in sequence before accepting connections.
 
-  - v2: summary→title, detail→body; added author, expires_at; rebuilt FTS5 + triggers.
-  - v3: added origin column to nodes + index. Pure ALTER TABLE ADD COLUMN — online, no table rebuild.
+## Idempotency
 
-  A newer daemon upgrading an older DB applies migrations in sequence before accepting connections.
+Inserts hash `(title || '\0' || body || '\0' || sorted_keywords)` with BLAKE3, store in `content_hash UNIQUE`. A duplicate insert returns the existing id with `duplicate: true` and pays zero embedding cost (the check happens before encoding).
 
-  Idempotency
+## Supersession
 
-  Inserts hash (title || '\0' || body || '\0' || sorted_keywords) with BLAKE3, store in content_hash UNIQUE. A duplicate insert returns the existing id with duplicate: true and pays zero embedding cost (the
-  check happens before encoding).
+`insert --supersedes <old_id>` atomically:
 
-  Supersession
+1. Inserts the new node.
+2. Sets `old.state = SUPERSEDED`.
+3. Creates a `SUPERSEDES` edge from new → old.
 
-  insert --supersedes <old_id> atomically:
-  1. Inserts the new node.
-  2. Sets old.state = SUPERSEDED.
-  3. Creates a SUPERSEDES edge from new → old.
+Retrieval filters `state != ACTIVE` by default. The viewer shows superseded nodes in muted gray with the SUPERSEDES edge in red, so the history stays visible.
 
-  Retrieval filters state != ACTIVE by default. The viewer shows superseded nodes in muted gray with the SUPERSEDES edge in red, so the history stays visible.
+## Encryption at rest
 
-  Encryption at rest
+Build with SQLCipher and set `GRAFT_DB_KEY` env var. The daemon applies `PRAGMA key = '<key>'` and `PRAGMA cipher_compatibility = 4` at open. Without SQLCipher in the build, the env var is a no-op (logged at startup).
 
-  Build with SQLCipher and set GRAFT_DB_KEY env var. The daemon applies PRAGMA key = '<key>' and PRAGMA cipher_compatibility = 4 at open. Without SQLCipher in the build, the env var is a no-op (logged at
-  startup).
+## Backup
 
-  Backup
+Two options:
 
-  Two options:
-
-  1. Live backup: sqlite3 graft.db ".backup '/path/to/backup.db'" — online, safe with WAL.
-  2. Cold copy: stop the daemon (pkill graftd), copy graft.db + graft.db-wal + graft.db-shm together, restart.
+1. **Live backup**: `sqlite3 graft.db ".backup '/path/to/backup.db'"` — online, safe with WAL.
+2. **Cold copy**: stop the daemon (`pkill graftd`), copy `graft.db` + `graft.db-wal` + `graft.db-shm` together, restart.
