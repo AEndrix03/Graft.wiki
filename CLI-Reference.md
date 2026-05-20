@@ -140,16 +140,15 @@ See [Profiles](Profiles) for the semantics. Note: remote sync accepts only SQLit
 
 ### `graft setup`
 
-One-shot wiring for an AI assistant. Drops skills + hooks in the right place.
+One-shot skills installer for an AI assistant.
 
 ```sh
-graft setup claudecode   # ~/.claude/skills/  + ~/.claude/hooks/
-graft setup codex        # Codex CLI config
-graft setup opencode     # Open Code config
-graft setup gemini       # Gemini CLI config
+graft setup claudecode   # ~/.claude/skills/
+graft setup codex        # ~/.codex/skills/
+graft setup opencode     # ~/.config/opencode/skills/
 ```
 
-See [Integrations](Integrations) for what each adapter ships.
+`graft setup` does not install hooks and does not modify agent settings, `hooks.json`, `config.toml`, or `AGENTS.md`. See [Integrations](Integrations) for manual hook and project-instruction wiring.
 
 ### `graft view`
 

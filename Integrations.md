@@ -2,7 +2,7 @@
 
 graft ships adapters for two families of AI tooling.
 
-## Family 1 — CLI assistants (Skills + Hooks)
+## Family 1 — CLI assistants (Skills, optional Hooks)
 
 Targets: **Claude Code**, **Codex**, **Open Code**, **Gemini CLI**.
 
@@ -30,13 +30,12 @@ Three hooks (deterministic, no model decision needed):
 ### Setup
 
 ```sh
-graft setup claudecode   # ~/.claude/skills/  + ~/.claude/hooks/
-graft setup codex        # equivalent for Codex CLI
-graft setup opencode     # equivalent for Open Code
-graft setup gemini       # equivalent for Gemini CLI
+graft setup claudecode   # ~/.claude/skills/
+graft setup codex        # ~/.codex/skills/
+graft setup opencode     # ~/.config/opencode/skills/
 ```
 
-The command is idempotent — re-run it to refresh after upgrading graft.
+The command is idempotent - re-run it to refresh after upgrading graft. It installs only the skills package; hooks, agent settings, and `AGENTS.md` remain manual wiring.
 
 ### Customizing the cache prompt
 
